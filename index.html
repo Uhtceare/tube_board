@@ -6,21 +6,51 @@
 <meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Rayners Lane">
-<title>Rayners Lane Eastbound</title>
+<meta name="apple-mobile-web-app-title" content="Tube Board">
+<title>Rayners Lane · Eastbound</title>
 <style>
   :root { --amber: #ffb000; --dim: #7a5500; --bg: #000; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0; background: var(--bg); color: var(--amber);
     font-family: "Courier New", ui-monospace, monospace;
     padding: max(16px, env(safe-area-inset-top)) 16px 16px;
   }
   .board { max-width: 560px; margin: 0 auto; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   h1 { font-size: 1.1rem; margin: 0 0 4px; letter-spacing: .05em; text-transform: uppercase; }
   .sub { color: var(--dim); font-size: .85rem; margin-bottom: 16px; }
+  .btn {
+    font: inherit; font-size: .85rem; color: var(--amber); background: transparent;
+    border: 1px solid var(--dim); border-radius: 4px; padding: 6px 12px; cursor: pointer;
+  }
+  .btn:hover, .btn:focus-visible { border-color: var(--amber); outline: none; }
+  .btn.current { background: var(--amber); color: #000; border-color: var(--amber); }
+
+  .picker { border: 1px solid var(--dim); border-radius: 6px; padding: 12px; margin-bottom: 16px; }
+  .picker input[type=search] {
+    width: 100%; font: inherit; font-size: 1rem; color: var(--amber); background: #111;
+    border: 1px solid var(--dim); border-radius: 4px; padding: 10px;
+  }
+  .picker input[type=search]:focus { border-color: var(--amber); outline: none; }
+  .results { list-style: none; margin: 8px 0 0; padding: 0; }
+  .results li { border-bottom: 1px solid #222; padding: 0; display: block; }
+  .result {
+    width: 100%; text-align: left; font: inherit; color: var(--amber); background: none;
+    border: 0; padding: 10px 4px; cursor: pointer; text-transform: uppercase;
+  }
+  .result:hover, .result:focus-visible { background: #1a1200; outline: none; }
+  .hint { color: var(--dim); font-size: .85rem; padding: 8px 4px; display: block; }
+  .dirs { margin-top: 12px; }
+  .pickname { font-weight: bold; text-transform: uppercase; margin-bottom: 8px; }
+  .dirbtns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pickfoot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; font-size: .85rem; }
+  .pickfoot label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .pickfoot input { accent-color: var(--amber); width: 18px; height: 18px; }
+
   ol { list-style: none; margin: 0; padding: 0; }
-  li {
+  #list li {
     display: grid; grid-template-columns: 1.6em 1fr auto; gap: 0 10px; align-items: baseline;
     padding: 12px 0; border-bottom: 1px solid #222;
   }
@@ -29,9 +59,18 @@
   .eta { font-size: 1.3rem; font-weight: bold; text-align: right; white-space: nowrap; }
   .meta { grid-column: 2 / 4; display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; color: var(--dim); margin-top: 4px; }
   .line { display: inline-block; padding: 1px 6px; border-radius: 3px; color: #fff; font-weight: bold; }
+  .bakerloo { background: #b36305; }
+  .central { background: #e32017; }
+  .circle { background: #ffd300; color: #000; }
+  .district { background: #00782a; }
+  .hammersmith-city { background: #f3a9bb; color: #000; }
+  .jubilee { background: #a0a5a9; color: #000; }
   .metropolitan { background: #9b0056; }
+  .northern { background: #000; box-shadow: inset 0 0 0 1px #fff; }
   .piccadilly { background: #003688; }
-  .msg { padding: 24px 0; color: var(--dim); }
+  .victoria { background: #0098d4; }
+  .waterloo-city { background: #95cdba; color: #000; }
+  #list li.msg { display: block; padding: 24px 0; color: var(--dim); }
   .status { margin-top: 16px; font-size: .8rem; color: var(--dim); display: flex; justify-content: space-between; }
   .status.error { color: #ff5050; }
   .clock { font-size: 1.6rem; text-align: center; margin-top: 20px; }
@@ -39,24 +78,49 @@
 </head>
 <body>
 <div class="board">
-  <h1>Rayners Lane &middot; Eastbound</h1>
-  <div class="sub">Metropolitan &amp; Piccadilly &middot; * destination estimated from timetable</div>
+  <div class="head">
+    <div>
+      <h1 id="title">Rayners Lane &middot; Eastbound</h1>
+      <div class="sub">Live tube departures &middot; * destination estimated from timetable</div>
+    </div>
+    <button class="btn" id="changeBtn" type="button">Change</button>
+  </div>
+
+  <section class="picker" id="picker" hidden>
+    <input type="search" id="q" placeholder="Search tube stations" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search tube stations">
+    <ul class="results" id="results"></ul>
+    <div class="dirs" id="dirs" hidden>
+      <div class="pickname" id="pickName"></div>
+      <div class="dirbtns" id="dirBtns"></div>
+    </div>
+    <div class="pickfoot">
+      <label><input type="checkbox" id="saveDefault"> Open this board by default</label>
+      <button class="btn" id="cancelBtn" type="button">Cancel</button>
+    </div>
+  </section>
+
   <ol id="list"><li class="msg">Loading…</li></ol>
   <div class="status" id="status"><span id="updated"></span><span id="next"></span></div>
   <div class="clock" id="clock"></div>
 </div>
 <script>
-  const STOP_ID = '940GZZLURYL';
-  const LINES = ['metropolitan', 'piccadilly'];
-  const ARRIVALS_API = `https://api.tfl.gov.uk/Line/${LINES.join(',')}/Arrivals/${STOP_ID}`;
-  // At Rayners Lane, TfL's "outbound" is eastbound for both lines (towards Aldgate / Cockfosters)
-  const timetableApi = line => `https://api.tfl.gov.uk/Line/${line}/Timetable/${STOP_ID}?direction=outbound`;
-  const REFRESH_SECONDS = 20;
+  const API = 'https://api.tfl.gov.uk';
+  const DEFAULT_BOARD = { stopId: '940GZZLURYL', stopName: 'Rayners Lane', dir: 'Eastbound' };
+  const SAVED_KEY = 'tubeboard.default';   // the board to open when the URL names none
+  const DIRMAP_KEY = 'tubeboard.dirmap';   // learned platform direction -> TfL inbound/outbound
+  const ID_RE = /^[A-Z0-9]+$/;
+  const REFRESH_SECONDS = 10;
   const TIMETABLE_MAX_AGE = 6 * 3600 * 1000;
+  const TIMETABLE_RETRY = 15 * 60 * 1000;
   const MAX_ROWS = 6;
   // How far a live train may be from a timetabled departure to borrow its destination
   const MATCH_EARLY = 3 * 60 * 1000;
   const MATCH_LATE = 10 * 60 * 1000;
+  // TfL's inbound/outbound differs by line, and is often missing from live data, so it is
+  // learned per station. Rayners Lane is pre-filled (eastbound is outbound for both lines).
+  const SEED_DIRMAP = {
+    '940GZZLURYL': { 'metropolitan|Eastbound': 'outbound', 'piccadilly|Eastbound': 'outbound' },
+  };
 
   const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
   const clockFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/London' });
@@ -65,13 +129,141 @@
     year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
   });
 
-  let timetables = {};  // lineId -> { lineName, schedules: [{ name, journeys: [{ hour, minute, dest }] }] }
-  let timetableAt = 0;
-  let live = [];        // eastbound predictions, each with `at` = expected arrival (ms)
+  const $ = id => document.getElementById(id);
+
+  let board = initialBoard();   // { stopId, stopName, dir } — dir is a platform direction or 'all'
+  let boardGen = 0;             // bumped on every board change so stale responses are dropped
+  let dirMap = loadDirMap(board.stopId);
+  let timetables = {};          // 'line:inbound|outbound' -> { data, expires }
+  let live = [];                // shown predictions, each with `at` = expected arrival (ms)
   let liveAt = 0;
   let rows = [];
   let nextFetchAt = 0;
   let timer = null;
+
+  // ---- Helpers ----
+
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
+
+  function cleanName(name) {
+    return (name || '').replace(/ Underground Station$/, '');
+  }
+
+  // "Eastbound - Platform 2" -> "Eastbound"; "Platform 2" -> null
+  function compassOf(platformName) {
+    const head = (platformName || '').split(' - ')[0].trim();
+    return !head || /^platform/i.test(head) ? null : head;
+  }
+
+  function dirLabel(dir) {
+    return dir === 'all' ? 'All directions' : dir;
+  }
+
+  async function fetchJson(path, opts) {
+    const res = await fetch(API + path, opts);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  // Search can return interchange hubs (e.g. HUBKGX); use the hub's tube station
+  async function resolveStop(id) {
+    const d = await fetchJson(`/StopPoint/${encodeURIComponent(id)}`);
+    const sp = id.startsWith('HUB') ? (d.children || []).find(c => (c.modes || []).includes('tube')) : d;
+    if (!sp) throw new Error('no tube station');
+    return { stopId: sp.id, stopName: cleanName(sp.commonName) };
+  }
+
+  // ---- Board selection ----
+
+  function loadSaved() {
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVED_KEY));
+      if (s && ID_RE.test(s.stopId) && s.dir) return s;
+    } catch {}
+    return null;
+  }
+
+  // URL first (bookmarks, home-screen icons), then the saved default, then Rayners Lane
+  function initialBoard() {
+    const p = new URLSearchParams(location.search);
+    const stopId = (p.get('stop') || '').toUpperCase();
+    const saved = loadSaved();
+    if (ID_RE.test(stopId)) {
+      const dir = p.get('dir') || 'all';
+      const stopName = saved && saved.stopId === stopId ? saved.stopName : stopId === DEFAULT_BOARD.stopId ? DEFAULT_BOARD.stopName : '';
+      return { stopId, stopName, dir };
+    }
+    return saved || { ...DEFAULT_BOARD };
+  }
+
+  function isSavedDefault(b) {
+    const s = loadSaved() || DEFAULT_BOARD;
+    return s.stopId === b.stopId && s.dir === b.dir;
+  }
+
+  function setBoard(b, saveAsDefault) {
+    board = b;
+    boardGen++;
+    try {
+      if (saveAsDefault) localStorage.setItem(SAVED_KEY, JSON.stringify(b));
+      else if (isSavedDefault(b)) localStorage.removeItem(SAVED_KEY);
+    } catch {}
+    history.replaceState(null, '', `?stop=${encodeURIComponent(b.stopId)}&dir=${encodeURIComponent(b.dir)}`);
+    dirMap = loadDirMap(b.stopId);
+    timetables = {};
+    live = []; rows = []; liveAt = 0; nextFetchAt = 0;
+    $('list').innerHTML = '<li class="msg">Loading…</li>';
+    setStatus('', false);
+    updateTitle();
+    refresh();
+  }
+
+  function updateTitle() {
+    const text = `${board.stopName || board.stopId} · ${dirLabel(board.dir)}`;
+    $('title').textContent = text;
+    document.title = text;
+  }
+
+  // ---- Platform direction -> TfL inbound/outbound ----
+
+  function loadDirMap(stopId) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(DIRMAP_KEY)) || {}; } catch {}
+    return { ...(SEED_DIRMAP[stopId] || {}), ...(all[stopId] || {}) };
+  }
+
+  function learnDirections(trains) {
+    let changed = false;
+    for (const t of trains) {
+      const compass = compassOf(t.platformName);
+      if (!compass || (t.direction !== 'inbound' && t.direction !== 'outbound')) continue;
+      const key = `${t.lineId}|${compass}`;
+      if (dirMap[key] !== t.direction) { dirMap[key] = t.direction; changed = true; }
+    }
+    if (!changed) return;
+    try {
+      const all = JSON.parse(localStorage.getItem(DIRMAP_KEY)) || {};
+      all[board.stopId] = dirMap;
+      localStorage.setItem(DIRMAP_KEY, JSON.stringify(all));
+    } catch {}
+  }
+
+  // Known directly, or the opposite of the line's one other known platform direction here
+  function mappedDir(lineId, compass) {
+    if (!compass) return null;
+    const own = dirMap[`${lineId}|${compass}`];
+    if (own) return own;
+    const others = Object.entries(dirMap).filter(([k]) => k.startsWith(`${lineId}|`));
+    if (others.length === 1) return others[0][1] === 'inbound' ? 'outbound' : 'inbound';
+    return null;
+  }
+
+  function timetableKey(t) {
+    const dir = mappedDir(t.lineId, compassOf(t.platformName));
+    return dir && `${t.lineId}:${dir}`;
+  }
 
   // ---- London time helpers ----
 
@@ -105,17 +297,31 @@
         });
       }
     }
-    return { lineName: data.lineName, schedules };
+    return { schedules };
   }
 
-  async function loadTimetables() {
-    const loaded = await Promise.all(LINES.map(async line => {
-      const res = await fetch(timetableApi(line));
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return parseTimetable(await res.json());
+  // Load the timetables the given trains need. Failures (TfL 404s some line/direction/stop
+  // combinations) just mean no estimates, and are retried later.
+  async function ensureTimetables(trains) {
+    const gen = boardGen;
+    const now = Date.now();
+    const keys = [...new Set(trains.map(timetableKey).filter(Boolean))]
+      .filter(k => !timetables[k] || timetables[k].expires < now);
+    if (!keys.length) return false;
+    const stopId = board.stopId;
+    const loaded = await Promise.all(keys.map(async k => {
+      const [line, dir] = k.split(':');
+      try {
+        return parseTimetable(await fetchJson(`/Line/${line}/Timetable/${stopId}?direction=${dir}`));
+      } catch {
+        return null;
+      }
     }));
-    LINES.forEach((line, i) => { timetables[line] = loaded[i]; });
-    timetableAt = Date.now();
+    if (gen !== boardGen) return false;
+    keys.forEach((k, i) => {
+      timetables[k] = { data: loaded[i], expires: Date.now() + (loaded[i] ? TIMETABLE_MAX_AGE : TIMETABLE_RETRY) };
+    });
+    return loaded.some(Boolean);
   }
 
   // Schedule names look like "Monday - Thursday", "Friday", "Saturdays and Public Holidays",
@@ -137,17 +343,15 @@
   }
 
   // Yesterday's service is included for trains after midnight (hour 24+)
-  function scheduledDepartures() {
+  function scheduledDepartures(key, tt) {
     const today = londonParts(Date.now());
     const out = [];
     for (const back of [1, 0]) {
       const date = new Date(Date.UTC(today.year, today.month - 1, today.day - back));
       const [y, month, d] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
-      for (const [lineId, tt] of Object.entries(timetables)) {
-        for (const s of schedulesFor(tt, date.getUTCDay())) {
-          for (const j of s.journeys) {
-            out.push({ lineId, lineName: tt.lineName, dest: j.dest, sched: londonToUtc(y, month, d, j.hour, j.minute) });
-          }
+      for (const s of schedulesFor(tt, date.getUTCDay())) {
+        for (const j of s.journeys) {
+          out.push({ key, dest: j.dest, sched: londonToUtc(y, month, d, j.hour, j.minute) });
         }
       }
     }
@@ -156,25 +360,27 @@
 
   // ---- Combining live and timetable ----
 
-  function cleanName(name) {
-    return (name || '').replace(/ Underground Station$/, '');
-  }
-
-  // Only live trains are shown. TfL rarely gives eastbound destinations here, so
-  // when it doesn't, borrow the destination of the closest timetabled departure.
+  // Only live trains are shown. TfL often gives no destination, so then borrow the
+  // destination of the closest timetabled departure on the same line and direction.
   function buildRows() {
     const now = Date.now();
-    const sched = scheduledDepartures().filter(s => s.sched > now - MATCH_LATE);
+    const sched = [];
+    for (const [key, entry] of Object.entries(timetables)) {
+      if (entry.data) sched.push(...scheduledDepartures(key, entry.data).filter(s => s.sched > now - MATCH_LATE));
+    }
     const used = new Set();
 
     return live.map(t => {
       if (t.destinationName) return { ...t, dest: t.destinationName, estimated: false };
+      const key = timetableKey(t);
       let best = null;
-      for (const s of sched) {
-        if (used.has(s) || s.lineId !== t.lineId) continue;
-        const diff = t.at - s.sched;
-        if (diff < -MATCH_EARLY || diff > MATCH_LATE) continue;
-        if (!best || Math.abs(diff) < Math.abs(t.at - best.sched)) best = s;
+      if (key) {
+        for (const s of sched) {
+          if (used.has(s) || s.key !== key) continue;
+          const diff = t.at - s.sched;
+          if (diff < -MATCH_EARLY || diff > MATCH_LATE) continue;
+          if (!best || Math.abs(diff) < Math.abs(t.at - best.sched)) best = s;
+        }
       }
       if (best) used.add(best);
       return { ...t, dest: best && best.dest, estimated: !!best };
@@ -185,60 +391,70 @@
 
   async function refresh() {
     clearTimeout(timer);
-    const problems = [];
+    const gen = boardGen;
+    let problem = null;
 
-    if (Date.now() - timetableAt > TIMETABLE_MAX_AGE) {
-      try { await loadTimetables(); } catch (err) { problems.push(`timetable ${err.message}`); }
-    }
     try {
-      const res = await fetch(ARRIVALS_API, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data = await fetchJson(`/StopPoint/${encodeURIComponent(board.stopId)}/Arrivals`, { cache: 'no-store' });
+      if (gen !== boardGen) return;
       liveAt = Date.now();
-      live = data
-        .filter(t => (t.platformName || '').includes('Eastbound'))
+      const tube = data.filter(t => t.modeName === 'tube');
+      learnDirections(tube);
+      live = tube
+        .filter(t => board.dir === 'all' || compassOf(t.platformName) === board.dir)
         .map(t => ({ ...t, at: liveAt + t.timeToStation * 1000 }))
         .sort((a, b) => a.at - b.at);
     } catch (err) {
-      problems.push(`live ${err.message}`);
+      if (gen !== boardGen) return;
+      problem = err.message;
     }
 
     rows = buildRows();
-    if (problems.length) setStatus(`Update failed (${problems.join(', ')}), retrying…`, true);
+    if (problem) setStatus(`Update failed (${problem}), retrying…`, true);
     else setStatus(`Updated ${timeFmt.format(liveAt)}`, false);
 
     nextFetchAt = Date.now() + REFRESH_SECONDS * 1000;
+    if (problem && !liveAt) $('list').innerHTML = '<li class="msg">Couldn\'t load trains for this station. Use Change to pick another.</li>';
     render();
+    clearTimeout(timer);
     if (!document.hidden) timer = setTimeout(refresh, REFRESH_SECONDS * 1000);
+
+    // Fill in missing destinations once the timetables arrive
+    if (await ensureTimetables(live.filter(t => !t.destinationName)) && gen === boardGen) {
+      rows = buildRows();
+      render();
+    }
   }
 
   function setStatus(text, isError) {
-    document.getElementById('updated').textContent = text;
-    document.getElementById('status').classList.toggle('error', isError);
+    $('updated').textContent = text;
+    $('status').classList.toggle('error', isError);
   }
 
   // ---- Rendering ----
 
   function render() {
     if (!liveAt) return;
-    const list = document.getElementById('list');
+    const list = $('list');
     const now = Date.now();
     const shown = rows.filter(r => r.at > now - 30 * 1000).slice(0, MAX_ROWS);
 
     if (!shown.length) {
-      list.innerHTML = '<li class="msg">No eastbound trains found right now.</li>';
+      const which = board.dir === 'all' ? '' : `${board.dir.toLowerCase()} `;
+      list.innerHTML = `<li class="msg">No ${escapeHtml(which)}trains found right now.</li>`;
       return;
     }
     list.innerHTML = shown.map((r, i) => {
       const mins = Math.floor(Math.max(r.at - now, 0) / 60000);
       const eta = mins === 0 ? 'Due' : `${mins} min`;
       const dest = r.dest ? cleanName(r.dest) + (r.estimated ? '*' : '') : 'Check front of train';
+      const platform = board.dir === 'all' && r.platformName ? ` · ${r.platformName}` : '';
       return `<li>
         <span class="num">${i + 1}</span>
-        <span class="dest">${dest}</span>
+        <span class="dest">${escapeHtml(dest)}</span>
         <span class="eta">${eta}</span>
         <div class="meta">
-          <span><span class="line ${r.lineId}">${r.lineName}</span> ${r.currentLocation || ''}</span>
+          <span><span class="line ${escapeHtml(r.lineId)}">${escapeHtml(r.lineName)}</span> ${escapeHtml(r.currentLocation || '')}${escapeHtml(platform)}</span>
           <span>${timeFmt.format(r.at)}</span>
         </div>
       </li>`;
@@ -246,11 +462,105 @@
   }
 
   function tick() {
-    document.getElementById('clock').textContent = clockFmt.format(new Date());
+    $('clock').textContent = clockFmt.format(new Date());
     const left = Math.max(0, Math.ceil((nextFetchAt - Date.now()) / 1000));
-    document.getElementById('next').textContent = nextFetchAt ? `Refresh in ${left}s` : '';
+    $('next').textContent = nextFetchAt ? `Refresh in ${left}s` : '';
     render();
   }
+
+  // ---- Station / direction picker ----
+
+  let pickerStop = null;   // resolved { stopId, stopName } whose directions are shown
+  let searchTimer = null;
+  let searchSeq = 0;
+  let chooseSeq = 0;
+
+  function openPicker() {
+    $('picker').hidden = false;
+    $('q').value = '';
+    $('results').innerHTML = '';
+    $('saveDefault').checked = isSavedDefault(board);
+    // Show the current station's directions straight away, so it can be re-picked or saved
+    choose({ stopId: board.stopId, stopName: board.stopName || board.stopId });
+    $('q').focus();
+  }
+
+  function closePicker() {
+    $('picker').hidden = true;
+    clearTimeout(searchTimer);
+    searchSeq++;
+    chooseSeq++;
+  }
+
+  async function search(text) {
+    const seq = ++searchSeq;
+    const results = $('results');
+    results.innerHTML = '<li class="hint">Searching…</li>';
+    try {
+      const d = await fetchJson(`/StopPoint/Search/${encodeURIComponent(text)}?modes=tube&maxResults=8`);
+      if (seq !== searchSeq) return;
+      const matches = d.matches || [];
+      results.innerHTML = matches.length
+        ? matches.map(m => `<li><button class="result" type="button" data-id="${escapeHtml(m.id)}">${escapeHtml(cleanName(m.name))}</button></li>`).join('')
+        : '<li class="hint">No tube stations found.</li>';
+    } catch (err) {
+      if (seq === searchSeq) results.innerHTML = `<li class="hint">Search failed (${escapeHtml(err.message)}).</li>`;
+    }
+  }
+
+  // Directions are the ones printed on the station's platforms, from live arrivals
+  async function choose(stop) {
+    const seq = ++chooseSeq;
+    pickerStop = null;
+    $('dirs').hidden = false;
+    $('pickName').textContent = stop.stopName;
+    $('dirBtns').innerHTML = '<span class="hint">Finding directions…</span>';
+    try {
+      const resolved = stop.stopId.startsWith('HUB') ? await resolveStop(stop.stopId) : stop;
+      const arrivals = await fetchJson(`/StopPoint/${encodeURIComponent(resolved.stopId)}/Arrivals`, { cache: 'no-store' });
+      if (seq !== chooseSeq) return;
+      const isCurrent = resolved.stopId === board.stopId;
+      const dirs = new Set(arrivals.filter(t => t.modeName === 'tube').map(t => compassOf(t.platformName)).filter(Boolean));
+      if (isCurrent && board.dir !== 'all') dirs.add(board.dir);
+      pickerStop = resolved;
+      $('pickName').textContent = resolved.stopName;
+      const buttons = ['all', ...[...dirs].sort()].map(d =>
+        `<button class="btn${isCurrent && d === board.dir ? ' current' : ''}" type="button" data-dir="${escapeHtml(d)}">${escapeHtml(dirLabel(d))}</button>`);
+      const note = dirs.size ? '' : '<span class="hint">No trains running here right now, so only "All directions" is available.</span>';
+      $('dirBtns').innerHTML = buttons.join('') + note;
+    } catch (err) {
+      if (seq === chooseSeq) $('dirBtns').innerHTML = `<span class="hint">Couldn't load this station (${escapeHtml(err.message)}).</span>`;
+    }
+  }
+
+  $('changeBtn').addEventListener('click', () => ($('picker').hidden ? openPicker() : closePicker()));
+  $('cancelBtn').addEventListener('click', closePicker);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('picker').hidden) closePicker(); });
+
+  $('q').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const text = $('q').value.trim();
+    if (text.length < 2) { searchSeq++; $('results').innerHTML = ''; return; }
+    searchTimer = setTimeout(() => search(text), 300);
+  });
+
+  $('results').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    $('results').innerHTML = '';
+    $('saveDefault').checked = false;   // a new station only becomes the default if ticked again
+    choose({ stopId: b.dataset.id, stopName: b.textContent });
+  });
+
+  $('dirBtns').addEventListener('click', e => {
+    const b = e.target.closest('button[data-dir]');
+    if (!b || !pickerStop) return;
+    const save = $('saveDefault').checked;
+    closePicker();
+    setBoard({ ...pickerStop, dir: b.dataset.dir }, save);
+  });
+
+  // ---- Start ----
 
   // Stop polling while the tab is in the background; refresh straight away on return
   document.addEventListener('visibilitychange', () => {
@@ -258,7 +568,17 @@
     else refresh();
   });
 
-  refresh();
+  (async () => {
+    updateTitle();
+    if (board.stopId.startsWith('HUB')) {
+      try { board = { ...board, ...(await resolveStop(board.stopId)) }; dirMap = loadDirMap(board.stopId); } catch {}
+      updateTitle();
+    } else if (!board.stopName) {
+      const gen = boardGen;
+      resolveStop(board.stopId).then(s => { if (gen === boardGen) { board.stopName = s.stopName; updateTitle(); } }).catch(() => {});
+    }
+    refresh();
+  })();
   setInterval(tick, 1000);
   tick();
 </script>
